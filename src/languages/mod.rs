@@ -7,6 +7,7 @@ pub mod go;
 pub mod node;
 pub mod python;
 pub mod r;
+pub mod ruby;
 pub mod rust;
 
 use crate::licenses::LicenseInfo;
@@ -39,6 +40,7 @@ pub enum Language {
     Go(&'static str),
     Python(&'static [&'static str]),
     R(&'static [&'static str]),
+    Ruby(&'static [&'static str]),
 }
 
 impl Language {
@@ -52,6 +54,7 @@ impl Language {
             "MODULE.bazel" => Some(Language::Cpp(&CPP_PATHS[..])),
             "configure.ac" | "configure.in" | "Makefile" => Some(Language::C(&C_PATHS[..])),
             "CMakeLists.txt" => Some(Language::Cpp(&CPP_PATHS[..])),
+            "Gemfile" => Some(Language::Ruby(&RUBY_PATHS[..])),
             _ => {
                 if file_name.ends_with(".csproj")
                     || file_name.ends_with(".fsproj")
@@ -63,6 +66,8 @@ impl Language {
                     Some(Language::Python(&PYTHON_PATHS[..]))
                 } else if R_PATHS.contains(&file_name) {
                     Some(Language::R(&R_PATHS[..]))
+                } else if file_name.ends_with(".gemspec") {
+                    Some(Language::Ruby(&RUBY_PATHS[..]))
                 } else {
                     None
                 }
@@ -96,3 +101,5 @@ pub const R_PATHS: [&str; 2] = ["DESCRIPTION", "renv.lock"];
 
 /// .NET project file patterns
 pub const DOTNET_PATHS: [&str; 4] = [".csproj", ".fsproj", ".vbproj", ".slnx"];
+
+pub const RUBY_PATHS: [&str; 2] = ["Gemfile", "*.gemspec"];

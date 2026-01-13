@@ -7,11 +7,13 @@ use crate::languages::{
     go::analyze_go_licenses, node::analyze_js_licenses_with_no_local,
     python::analyze_python_licenses, r::analyze_r_licenses,
     rust::analyze_rust_licenses_with_no_local,
+    ruby::analyze_ruby_licenses,
 };
 use crate::languages::{Language, CPP_PATHS, C_PATHS, DOTNET_PATHS, PYTHON_PATHS, R_PATHS};
 use crate::licenses::{
     detect_project_license, is_license_compatible, LicenseCompatibility, LicenseInfo,
 };
+use crate::table::keybindings_normal;
 use cargo_metadata::MetadataCommand;
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
@@ -203,6 +205,25 @@ fn check_which_dotnet_file_exists(project_path: impl AsRef<Path>) -> Option<Stri
     None
 }
 
+fn check_with_ruby_file_exists(project_path: impl AsRef<Path>) -> Option<String> {
+    // Check for Gemfile first, then *.gemspec files
+    let gemfile_path = Path::new(project_path.as_ref()).join("Gemfile");
+    if gemfile_path.exists() {
+        return Some("Gemfile".to_string());
+    }
+
+    // look for .gemspec files
+    if let Ok(entries) = std::fs::read_dir(project_path) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            if let Some(file_name) = entry.file_name().to_str() {
+                if file_name.ends_with(".gemspec") {
+                    return Some(file_name.to_string())
+                }
+            }
+        }
+    }
+    None
+}
 /// Main entry point for parsing project dependencies
 pub fn parse_root(
     root_path: impl AsRef<Path>,
@@ -364,6 +385,7 @@ fn matches_language(project_type: Language, language: &str) -> bool {
             | (Language::Go(_), "go")
             | (Language::Python(_), "python")
             | (Language::R(_), "r")
+            | (Language::Ruby(_), "ruby")
     )
 }
 
@@ -594,6 +616,34 @@ fn parse_dependencies(
                     Vec::new()
                 }
             },
+            Language::Ruby(_) => match check_which_ruby_file_exists(project_path) {
+                Some(ruby_package_file) => {
+                    let project_path = Path::new(project_path).join(&ruby_package_file);
+                    log(
+                        LogLevel::Info,
+                        &format!("Parsing Ruby project: {}", project_path.display()),
+                    );
+
+                    indicator.update_progress(&format!("analyzing {ruby_package_file}"));
+
+                    match project_path.to_str() {
+                        Some(path_str) => {
+                            let deps = analyze_ruby_licenses(path_str, config);
+                            indicator
+                                .update_progress(&format!("found {} dependencies", deps.len()));
+                            deps
+                        }
+                        None => {
+                            log(LogLevel::Error, "Failed to convert Ruby path to string");
+                            Vec::new()
+                        }
+                    }
+                }
+                None => {
+                    log(LogLevel::Error, "Ruby package file not found");
+                    Vec::new()
+                }
+            }
         }
     });
 
